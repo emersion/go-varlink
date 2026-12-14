@@ -220,6 +220,36 @@ func main() {
 				jen.Id("unmarshalError").Call(jen.Id("err")),
 			),
 		)
+
+		f.Comment("// " + name + "Upgrade is similar to " + name + ", but requests the connection to be")
+		f.Comment("// upgraded.")
+		f.Comment("//")
+		f.Comment("// On success the caller owns the returned io.ReadWriteCloser and must")
+		f.Comment("// close it once done.")
+		f.Func().Params(
+			jen.Id("c").Id("Client"),
+		).Id(name+"Upgrade").Params(
+			jen.Id("in").Op("*").Id(name+"In"),
+		).Params(
+			jen.Op("*").Id(name+"Out"),
+			jen.Qual("io", "ReadWriteCloser"),
+			jen.Id("error"),
+		).Block(
+			jen.If(jen.Id("in").Op("==").Nil()).Block(
+				jen.Id("in").Op("=").New(jen.Id(name+"In")),
+			),
+			jen.Id("out").Op(":=").New(jen.Id(name+"Out")),
+			jen.List(jen.Id("rw"), jen.Id("err")).Op(":=").Id("c").Dot("Client").Dot("DoUpgrade").Call(
+				jen.Lit(iface.Name+"."+name),
+				jen.Id("in"),
+				jen.Id("out"),
+			),
+			jen.Return().List(
+				jen.Id("out"),
+				jen.Id("rw"),
+				jen.Id("unmarshalError").Call(jen.Id("err")),
+			),
+		)
 	}
 
 	f.Line()

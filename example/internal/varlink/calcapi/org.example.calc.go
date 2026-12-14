@@ -105,6 +105,20 @@ func (c Client) Divide(in *DivideIn) (*DivideOut, error) {
 	err := c.Client.Do("org.example.calc.Divide", in, out)
 	return out, unmarshalError(err)
 }
+
+// DivideUpgrade is similar to Divide, but requests the connection to be
+// upgraded.
+//
+// On success the caller owns the returned io.ReadWriteCloser and must
+// close it once done.
+func (c Client) DivideUpgrade(in *DivideIn) (*DivideOut, io.ReadWriteCloser, error) {
+	if in == nil {
+		in = new(DivideIn)
+	}
+	out := new(DivideOut)
+	rw, err := c.Client.DoUpgrade("org.example.calc.Divide", in, out)
+	return out, rw, unmarshalError(err)
+}
 func (c Client) Multiply(in *MultiplyIn) (*MultiplyOut, error) {
 	if in == nil {
 		in = new(MultiplyIn)
@@ -112,6 +126,20 @@ func (c Client) Multiply(in *MultiplyIn) (*MultiplyOut, error) {
 	out := new(MultiplyOut)
 	err := c.Client.Do("org.example.calc.Multiply", in, out)
 	return out, unmarshalError(err)
+}
+
+// MultiplyUpgrade is similar to Multiply, but requests the connection to be
+// upgraded.
+//
+// On success the caller owns the returned io.ReadWriteCloser and must
+// close it once done.
+func (c Client) MultiplyUpgrade(in *MultiplyIn) (*MultiplyOut, io.ReadWriteCloser, error) {
+	if in == nil {
+		in = new(MultiplyIn)
+	}
+	out := new(MultiplyOut)
+	rw, err := c.Client.DoUpgrade("org.example.calc.Multiply", in, out)
+	return out, rw, unmarshalError(err)
 }
 
 // Backend implements the org.example.calc Varlink interface.
