@@ -5,11 +5,35 @@ package stringapi
 import (
 	"encoding/json"
 	govarlink "github.com/emersion/go-varlink"
+	"io"
 )
 
 type RandomIn struct{}
 type RandomOut struct {
 	Output string `json:"output"`
+}
+
+// RandomCall is an in-progress org.example.string.Random call.
+//
+// The Backend method must end it with CloseWithReply, or HijackWithReply to
+// take over the connection.
+type RandomCall struct {
+	*govarlink.ServerCall
+}
+
+// Reply sends a non-final reply.
+func (call RandomCall) Reply(out *RandomOut) error {
+	return call.ServerCall.Reply(out)
+}
+
+// CloseWithReply sends a final reply and closes the call.
+func (call RandomCall) CloseWithReply(out *RandomOut) error {
+	return call.ServerCall.CloseWithReply(out)
+}
+
+// HijackWithReply sends a final reply, then takes over the connection.
+func (call RandomCall) HijackWithReply(out *RandomOut) (io.ReadWriteCloser, error) {
+	return call.ServerCall.HijackWithReply(out)
 }
 
 type RepeatIn struct {
@@ -19,11 +43,57 @@ type RepeatOut struct {
 	Output string `json:"output"`
 }
 
+// RepeatCall is an in-progress org.example.string.Repeat call.
+//
+// The Backend method must end it with CloseWithReply, or HijackWithReply to
+// take over the connection.
+type RepeatCall struct {
+	*govarlink.ServerCall
+}
+
+// Reply sends a non-final reply.
+func (call RepeatCall) Reply(out *RepeatOut) error {
+	return call.ServerCall.Reply(out)
+}
+
+// CloseWithReply sends a final reply and closes the call.
+func (call RepeatCall) CloseWithReply(out *RepeatOut) error {
+	return call.ServerCall.CloseWithReply(out)
+}
+
+// HijackWithReply sends a final reply, then takes over the connection.
+func (call RepeatCall) HijackWithReply(out *RepeatOut) (io.ReadWriteCloser, error) {
+	return call.ServerCall.HijackWithReply(out)
+}
+
 type ReverseIn struct {
 	Input string `json:"input"`
 }
 type ReverseOut struct {
 	Output string `json:"output"`
+}
+
+// ReverseCall is an in-progress org.example.string.Reverse call.
+//
+// The Backend method must end it with CloseWithReply, or HijackWithReply to
+// take over the connection.
+type ReverseCall struct {
+	*govarlink.ServerCall
+}
+
+// Reply sends a non-final reply.
+func (call ReverseCall) Reply(out *ReverseOut) error {
+	return call.ServerCall.Reply(out)
+}
+
+// CloseWithReply sends a final reply and closes the call.
+func (call ReverseCall) CloseWithReply(out *ReverseOut) error {
+	return call.ServerCall.CloseWithReply(out)
+}
+
+// HijackWithReply sends a final reply, then takes over the connection.
+func (call ReverseCall) HijackWithReply(out *ReverseOut) (io.ReadWriteCloser, error) {
+	return call.ServerCall.HijackWithReply(out)
 }
 
 type Client struct {
@@ -70,10 +140,14 @@ func (c Client) Reverse(in *ReverseIn) (*ReverseOut, error) {
 	return out, unmarshalError(err)
 }
 
+// Backend implements the org.example.string Varlink interface.
+//
+// Each method must reply through the provided call, with CloseWithReply, or
+// HijackWithReply to take over the connection.
 type Backend interface {
-	Random(*RandomIn) (*RandomOut, error)
-	Repeat(*RepeatIn) (*RepeatOut, error)
-	Reverse(*ReverseIn) (*ReverseOut, error)
+	Random(RandomCall, *RandomIn) error
+	Repeat(RepeatCall, *RepeatIn) error
+	Reverse(ReverseCall, *ReverseIn) error
 }
 
 type Handler struct {
@@ -92,29 +166,26 @@ func marshalError(err error) error {
 	}
 }
 func (h Handler) HandleVarlink(call *govarlink.ServerCall, req *govarlink.ServerRequest) error {
-	var (
-		out interface{}
-		err error
-	)
+	var err error
 	switch req.Method {
 	case "org.example.string.Random":
 		in := new(RandomIn)
 		if err := json.Unmarshal(req.Parameters, in); err != nil {
 			return err
 		}
-		out, err = h.Backend.Random(in)
+		err = h.Backend.Random(RandomCall{ServerCall: call}, in)
 	case "org.example.string.Repeat":
 		in := new(RepeatIn)
 		if err := json.Unmarshal(req.Parameters, in); err != nil {
 			return err
 		}
-		out, err = h.Backend.Repeat(in)
+		err = h.Backend.Repeat(RepeatCall{ServerCall: call}, in)
 	case "org.example.string.Reverse":
 		in := new(ReverseIn)
 		if err := json.Unmarshal(req.Parameters, in); err != nil {
 			return err
 		}
-		out, err = h.Backend.Reverse(in)
+		err = h.Backend.Reverse(ReverseCall{ServerCall: call}, in)
 	default:
 		err = &govarlink.ServerError{
 			Name:       "org.varlink.service.MethodNotFound",
@@ -124,7 +195,7 @@ func (h Handler) HandleVarlink(call *govarlink.ServerCall, req *govarlink.Server
 	if err != nil {
 		return marshalError(err)
 	}
-	return call.CloseWithReply(out)
+	return nil
 }
 
 func (h Handler) Register(reg *govarlink.Registry) {

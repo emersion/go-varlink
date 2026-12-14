@@ -112,6 +112,45 @@ func main() {
 
 		f.Type().Id(name + "In").Add(genStruct(method.In))
 		f.Type().Id(name + "Out").Add(genStruct(method.Out))
+
+		f.Comment("// " + name + "Call is an in-progress " + iface.Name + "." + name + " call.")
+		f.Comment("//")
+		f.Comment("// The Backend method must end it with CloseWithReply, or HijackWithReply to")
+		f.Comment("// take over the connection.")
+		f.Type().Id(name + "Call").Struct(
+			jen.Op("*").Qual("github.com/emersion/go-varlink", "ServerCall"),
+		)
+
+		f.Comment("// Reply sends a non-final reply.")
+		f.Func().Params(
+			jen.Id("call").Id(name + "Call"),
+		).Id("Reply").Params(
+			jen.Id("out").Op("*").Id(name + "Out"),
+		).Id("error").Block(
+			jen.Return().Id("call").Dot("ServerCall").Dot("Reply").Call(jen.Id("out")),
+		)
+
+		f.Comment("// CloseWithReply sends a final reply and closes the call.")
+		f.Func().Params(
+			jen.Id("call").Id(name + "Call"),
+		).Id("CloseWithReply").Params(
+			jen.Id("out").Op("*").Id(name + "Out"),
+		).Id("error").Block(
+			jen.Return().Id("call").Dot("ServerCall").Dot("CloseWithReply").Call(jen.Id("out")),
+		)
+
+		f.Comment("// HijackWithReply sends a final reply, then takes over the connection.")
+		f.Func().Params(
+			jen.Id("call").Id(name+"Call"),
+		).Id("HijackWithReply").Params(
+			jen.Id("out").Op("*").Id(name+"Out"),
+		).Params(
+			jen.Qual("io", "ReadWriteCloser"),
+			jen.Id("error"),
+		).Block(
+			jen.Return().Id("call").Dot("ServerCall").Dot("HijackWithReply").Call(jen.Id("out")),
+		)
+
 		f.Line()
 	}
 
@@ -188,13 +227,15 @@ func main() {
 	var backendMethods []jen.Code
 	for _, name := range methodNames {
 		backendMethods = append(backendMethods, jen.Id(name).Params(
+			jen.Id(name+"Call"),
 			jen.Op("*").Id(name+"In"),
-		).Params(
-			jen.Op("*").Id(name+"Out"),
-			jen.Id("error"),
-		))
+		).Id("error"))
 	}
 
+	f.Comment("// Backend implements the " + iface.Name + " Varlink interface.")
+	f.Comment("//")
+	f.Comment("// Each method must reply through the provided call, with CloseWithReply, or")
+	f.Comment("// HijackWithReply to take over the connection.")
 	f.Type().Id("Backend").Interface(backendMethods...)
 
 	f.Line()
@@ -237,7 +278,12 @@ func main() {
 			).Block(
 				jen.Return().Id("err"),
 			),
-			jen.List(jen.Id("out"), jen.Id("err")).Op("=").Id("h").Dot("Backend").Dot(name).Call(jen.Id("in")),
+			jen.Id("err").Op("=").Id("h").Dot("Backend").Dot(name).Call(
+				jen.Id(name+"Call").Values(
+					jen.Id("ServerCall").Op(":").Id("call"),
+				),
+				jen.Id("in"),
+			),
 		))
 	}
 	methodCases = append(methodCases, jen.Default().Block(
@@ -256,15 +302,12 @@ func main() {
 		jen.Id("call").Op("*").Qual("github.com/emersion/go-varlink", "ServerCall"),
 		jen.Id("req").Op("*").Qual("github.com/emersion/go-varlink", "ServerRequest"),
 	).Id("error").Block(
-		jen.Var().Defs(
-			jen.Id("out").Interface(),
-			jen.Id("err").Id("error"),
-		),
+		jen.Var().Id("err").Id("error"),
 		jen.Switch(jen.Id("req").Dot("Method")).Block(methodCases...),
 		jen.If(jen.Id("err").Op("!=").Nil()).Block(
 			jen.Return().Id("marshalError").Call(jen.Id("err")),
 		),
-		jen.Return().Id("call").Dot("CloseWithReply").Call(jen.Id("out")),
+		jen.Return().Nil(),
 	)
 
 	f.Line()

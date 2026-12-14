@@ -50,9 +50,9 @@ interface which needs to be implemented:
 ```go
 type backend struct{}
 
-func (backend) Jump(in *JumpIn) (*JumpOut, error) {
+func (backend) Jump(call JumpCall, in *JumpIn) error {
     log.Print(in.Latitude, in.Longitude)
-    return nil, nil
+    return call.CloseWithReply(nil)
 }
 
 func main() {

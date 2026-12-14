@@ -12,34 +12,34 @@ import (
 
 type calcBackend struct{}
 
-func (calcBackend) Multiply(in *calcapi.MultiplyIn) (*calcapi.MultiplyOut, error) {
-	return &calcapi.MultiplyOut{Result: in.A * in.B}, nil
+func (calcBackend) Multiply(call calcapi.MultiplyCall, in *calcapi.MultiplyIn) error {
+	return call.CloseWithReply(&calcapi.MultiplyOut{Result: in.A * in.B})
 }
 
-func (calcBackend) Divide(in *calcapi.DivideIn) (*calcapi.DivideOut, error) {
+func (calcBackend) Divide(call calcapi.DivideCall, in *calcapi.DivideIn) error {
 	if in.B == 0 {
-		return nil, &calcapi.DivisionByZeroError{}
+		return &calcapi.DivisionByZeroError{}
 	}
-	return &calcapi.DivideOut{Result: in.A / in.B}, nil
+	return call.CloseWithReply(&calcapi.DivideOut{Result: in.A / in.B})
 }
 
 type stringBackend struct{}
 
-func (stringBackend) Repeat(in *stringapi.RepeatIn) (*stringapi.RepeatOut, error) {
-	return &stringapi.RepeatOut{Output: in.Input}, nil
+func (stringBackend) Repeat(call stringapi.RepeatCall, in *stringapi.RepeatIn) error {
+	return call.CloseWithReply(&stringapi.RepeatOut{Output: in.Input})
 }
 
-func (stringBackend) Reverse(in *stringapi.ReverseIn) (*stringapi.ReverseOut, error) {
+func (stringBackend) Reverse(call stringapi.ReverseCall, in *stringapi.ReverseIn) error {
 	result := make([]rune, len(in.Input))
 	for i, char := range in.Input {
 		result[len(in.Input)-i-1] = char
 	}
-	return &stringapi.ReverseOut{Output: string(result)}, nil
+	return call.CloseWithReply(&stringapi.ReverseOut{Output: string(result)})
 }
 
-func (stringBackend) Random(_ *stringapi.RandomIn) (*stringapi.RandomOut, error) {
+func (stringBackend) Random(call stringapi.RandomCall, _ *stringapi.RandomIn) error {
 	// chosen by a fair dice roll, guaranteed to be random.
-	return &stringapi.RandomOut{Output: "4"}, nil
+	return call.CloseWithReply(&stringapi.RandomOut{Output: "4"})
 }
 
 func main() {
