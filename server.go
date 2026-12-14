@@ -95,6 +95,38 @@ func (call *ServerCall) CloseWithReply(parameters interface{}) error {
 	return call.reply(&serverReply{Parameters: parameters})
 }
 
+// IsUpgrade returns true if the client requested the connection to be upgraded.
+func (call *ServerCall) IsUpgrade() bool {
+	return call.req.Upgrade
+}
+
+// NetConn returns the underlying connection.
+//
+// Reading from or writing to this connection will corrupt the Varlink
+// connection.
+func (call *ServerCall) NetConn() net.Conn {
+	return call.conn.Conn
+}
+
+// HijackWithReply sends a final reply, then takes over the connection, giving
+// up Varlink message framing.
+//
+// This can only be used for a request with Upgrade set. The connection is then
+// used through the returned io.ReadWriteCloser.
+// The caller is responsible for closing the connection once done.
+func (call *ServerCall) HijackWithReply(parameters interface{}) (io.ReadWriteCloser, error) {
+	if !call.req.Upgrade {
+		return nil, fmt.Errorf("varlink: ServerCall.HijackWithReply called for a request without Upgrade set")
+	}
+	if call.req.Oneway {
+		return nil, fmt.Errorf("varlink: ServerCall.HijackWithReply called for a oneway request")
+	}
+	if err := call.reply(&serverReply{Parameters: parameters}); err != nil {
+		return nil, err
+	}
+	return call.conn.hijack()
+}
+
 // A Handler processes Varlink requests.
 type Handler interface {
 	HandleVarlink(call *ServerCall, req *ServerRequest) error
@@ -138,15 +170,14 @@ func (srv *Server) serveConn(conn *conn) error {
 			return fmt.Errorf("reading request: %v", err)
 		}
 
-		if req.Upgrade {
-			return fmt.Errorf("varlink: connection upgrades not implemented")
-		}
-
 		call := &ServerCall{
 			conn: conn,
 			req:  &req,
 		}
 		err := srv.Handler.HandleVarlink(call, &req)
+		if conn.hijacked.Load() {
+			return err
+		}
 		var verr *ServerError
 		if errors.As(err, &verr) {
 			if req.Oneway {
@@ -164,6 +195,10 @@ func (srv *Server) serveConn(conn *conn) error {
 
 		if !req.Oneway && !call.done {
 			return fmt.Errorf("varlink: ServerCall.CloseWithReply not called")
+		}
+
+		if req.Upgrade && err == nil {
+			return fmt.Errorf("varlink: handler did not hijack an upgrade request for %q", req.Method)
 		}
 	}
 }
