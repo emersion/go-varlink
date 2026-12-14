@@ -123,6 +123,20 @@ func (c Client) Random(in *RandomIn) (*RandomOut, error) {
 	err := c.Client.Do("org.example.string.Random", in, out)
 	return out, unmarshalError(err)
 }
+
+// RandomUpgrade is similar to Random, but requests the connection to be
+// upgraded.
+//
+// On success the caller owns the returned io.ReadWriteCloser and must
+// close it once done.
+func (c Client) RandomUpgrade(in *RandomIn) (*RandomOut, io.ReadWriteCloser, error) {
+	if in == nil {
+		in = new(RandomIn)
+	}
+	out := new(RandomOut)
+	rw, err := c.Client.DoUpgrade("org.example.string.Random", in, out)
+	return out, rw, unmarshalError(err)
+}
 func (c Client) Repeat(in *RepeatIn) (*RepeatOut, error) {
 	if in == nil {
 		in = new(RepeatIn)
@@ -131,6 +145,20 @@ func (c Client) Repeat(in *RepeatIn) (*RepeatOut, error) {
 	err := c.Client.Do("org.example.string.Repeat", in, out)
 	return out, unmarshalError(err)
 }
+
+// RepeatUpgrade is similar to Repeat, but requests the connection to be
+// upgraded.
+//
+// On success the caller owns the returned io.ReadWriteCloser and must
+// close it once done.
+func (c Client) RepeatUpgrade(in *RepeatIn) (*RepeatOut, io.ReadWriteCloser, error) {
+	if in == nil {
+		in = new(RepeatIn)
+	}
+	out := new(RepeatOut)
+	rw, err := c.Client.DoUpgrade("org.example.string.Repeat", in, out)
+	return out, rw, unmarshalError(err)
+}
 func (c Client) Reverse(in *ReverseIn) (*ReverseOut, error) {
 	if in == nil {
 		in = new(ReverseIn)
@@ -138,6 +166,20 @@ func (c Client) Reverse(in *ReverseIn) (*ReverseOut, error) {
 	out := new(ReverseOut)
 	err := c.Client.Do("org.example.string.Reverse", in, out)
 	return out, unmarshalError(err)
+}
+
+// ReverseUpgrade is similar to Reverse, but requests the connection to be
+// upgraded.
+//
+// On success the caller owns the returned io.ReadWriteCloser and must
+// close it once done.
+func (c Client) ReverseUpgrade(in *ReverseIn) (*ReverseOut, io.ReadWriteCloser, error) {
+	if in == nil {
+		in = new(ReverseIn)
+	}
+	out := new(ReverseOut)
+	rw, err := c.Client.DoUpgrade("org.example.string.Reverse", in, out)
+	return out, rw, unmarshalError(err)
 }
 
 // Backend implements the org.example.string Varlink interface.
