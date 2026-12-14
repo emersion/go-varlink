@@ -5,6 +5,7 @@ package calcapi
 import (
 	"encoding/json"
 	govarlink "github.com/emersion/go-varlink"
+	"io"
 )
 
 type DivisionByZeroError struct{}
@@ -21,12 +22,58 @@ type DivideOut struct {
 	Result int `json:"result"`
 }
 
+// DivideCall is an in-progress org.example.calc.Divide call.
+//
+// The Backend method must end it with CloseWithReply, or HijackWithReply to
+// take over the connection.
+type DivideCall struct {
+	*govarlink.ServerCall
+}
+
+// Reply sends a non-final reply.
+func (call DivideCall) Reply(out *DivideOut) error {
+	return call.ServerCall.Reply(out)
+}
+
+// CloseWithReply sends a final reply and closes the call.
+func (call DivideCall) CloseWithReply(out *DivideOut) error {
+	return call.ServerCall.CloseWithReply(out)
+}
+
+// HijackWithReply sends a final reply, then takes over the connection.
+func (call DivideCall) HijackWithReply(out *DivideOut) (io.ReadWriteCloser, error) {
+	return call.ServerCall.HijackWithReply(out)
+}
+
 type MultiplyIn struct {
 	A int `json:"a"`
 	B int `json:"b"`
 }
 type MultiplyOut struct {
 	Result int `json:"result"`
+}
+
+// MultiplyCall is an in-progress org.example.calc.Multiply call.
+//
+// The Backend method must end it with CloseWithReply, or HijackWithReply to
+// take over the connection.
+type MultiplyCall struct {
+	*govarlink.ServerCall
+}
+
+// Reply sends a non-final reply.
+func (call MultiplyCall) Reply(out *MultiplyOut) error {
+	return call.ServerCall.Reply(out)
+}
+
+// CloseWithReply sends a final reply and closes the call.
+func (call MultiplyCall) CloseWithReply(out *MultiplyOut) error {
+	return call.ServerCall.CloseWithReply(out)
+}
+
+// HijackWithReply sends a final reply, then takes over the connection.
+func (call MultiplyCall) HijackWithReply(out *MultiplyOut) (io.ReadWriteCloser, error) {
+	return call.ServerCall.HijackWithReply(out)
 }
 
 type Client struct {
@@ -67,9 +114,13 @@ func (c Client) Multiply(in *MultiplyIn) (*MultiplyOut, error) {
 	return out, unmarshalError(err)
 }
 
+// Backend implements the org.example.calc Varlink interface.
+//
+// Each method must reply through the provided call, with CloseWithReply, or
+// HijackWithReply to take over the connection.
 type Backend interface {
-	Divide(*DivideIn) (*DivideOut, error)
-	Multiply(*MultiplyIn) (*MultiplyOut, error)
+	Divide(DivideCall, *DivideIn) error
+	Multiply(MultiplyCall, *MultiplyIn) error
 }
 
 type Handler struct {
@@ -90,23 +141,20 @@ func marshalError(err error) error {
 	}
 }
 func (h Handler) HandleVarlink(call *govarlink.ServerCall, req *govarlink.ServerRequest) error {
-	var (
-		out interface{}
-		err error
-	)
+	var err error
 	switch req.Method {
 	case "org.example.calc.Divide":
 		in := new(DivideIn)
 		if err := json.Unmarshal(req.Parameters, in); err != nil {
 			return err
 		}
-		out, err = h.Backend.Divide(in)
+		err = h.Backend.Divide(DivideCall{ServerCall: call}, in)
 	case "org.example.calc.Multiply":
 		in := new(MultiplyIn)
 		if err := json.Unmarshal(req.Parameters, in); err != nil {
 			return err
 		}
-		out, err = h.Backend.Multiply(in)
+		err = h.Backend.Multiply(MultiplyCall{ServerCall: call}, in)
 	default:
 		err = &govarlink.ServerError{
 			Name:       "org.varlink.service.MethodNotFound",
@@ -116,7 +164,7 @@ func (h Handler) HandleVarlink(call *govarlink.ServerCall, req *govarlink.Server
 	if err != nil {
 		return marshalError(err)
 	}
-	return call.CloseWithReply(out)
+	return nil
 }
 
 func (h Handler) Register(reg *govarlink.Registry) {
